@@ -1,5 +1,8 @@
 # ONEScripts
 
+> [!WARNING]
+> Archived historical repository. These scripts target end-of-life CentOS 6/7/8-era systems and are not current operational tooling. Do not run them directly or use the documented `curl -k` examples: TLS verification is disabled, remote source is executed without pinning, and several scripts make root-level package, service, firewall, or filesystem changes. Use current, reviewed automation and runbooks instead.
+
 > "Ash nazg thrakatulûk agh burzum-ishi krimpatul"
 
 One script to rule them all, one script to find them, One script to bring them all and in the darkness bind them.
