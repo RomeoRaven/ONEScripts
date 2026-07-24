@@ -69,7 +69,7 @@ validate_catalog() {
 
 load_module() {
   local wanted="$1" id category display_name description requirements path menu_safe
-  while IFS=$'\t' read -r id category display_name description requirements path menu_safe; do
+  while IFS=$'\t' read -r id category display_name description requirements path menu_safe || [[ -n "$id" ]]; do
     [[ -z "$id" || "$id" == \#* ]] && continue
     if [[ "$id" == "$wanted" ]]; then
       MODULE_ID="$id"
@@ -167,7 +167,7 @@ verify_checksum_manifest() {
   if [[ ! -f "$ROOT/SHA256SUMS" || -L "$ROOT/SHA256SUMS" || ! -r "$ROOT/SHA256SUMS" ]]; then
     return 1
   fi
-  while IFS=$'\t' read -r MODULE_ID MODULE_CATEGORY MODULE_DISPLAY_NAME MODULE_DESCRIPTION MODULE_REQUIREMENTS MODULE_PATH MODULE_MENU_SAFE; do
+  while IFS=$'\t' read -r MODULE_ID MODULE_CATEGORY MODULE_DISPLAY_NAME MODULE_DESCRIPTION MODULE_REQUIREMENTS MODULE_PATH MODULE_MENU_SAFE || [[ -n "$MODULE_ID" ]]; do
     [[ -z "$MODULE_ID" || "$MODULE_ID" == \#* ]] && continue
     expected+=("$MODULE_PATH")
   done <"$CATALOG"
@@ -202,7 +202,7 @@ doctor() {
   fi
   printf 'catalog=ok\n'
 
-  while IFS=$'\t' read -r id category display_name description requirements path menu_safe; do
+  while IFS=$'\t' read -r id category display_name description requirements path menu_safe || [[ -n "$id" ]]; do
     [[ -z "$id" || "$id" == \#* ]] && continue
     module_count=$((module_count + 1))
     load_module "$id"
@@ -227,7 +227,7 @@ menu() {
     printf 'ERROR: menu requires an interactive terminal\n' >&2
     return 2
   fi
-  while IFS=$'\t' read -r id category display_name description requirements path menu_safe; do
+  while IFS=$'\t' read -r id category display_name description requirements path menu_safe || [[ -n "$id" ]]; do
     [[ -z "$id" || "$id" == \#* || "$menu_safe" != 'yes' ]] && continue
     ids+=("$id")
     display_names+=("$display_name")
@@ -262,7 +262,7 @@ menu() {
 list_modules() {
   local id category display_name description requirements path menu_safe
   printf 'MODULE_ID\tCATEGORY\tMENU_SAFE\tDISPLAY_NAME\tDESCRIPTION\n'
-  while IFS=$'\t' read -r id category display_name description requirements path menu_safe; do
+  while IFS=$'\t' read -r id category display_name description requirements path menu_safe || [[ -n "$id" ]]; do
     [[ -z "$id" || "$id" == \#* ]] && continue
     printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$category" "$menu_safe" "$display_name" "$description"
   done <"$CATALOG"

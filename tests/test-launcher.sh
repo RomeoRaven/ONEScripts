@@ -57,6 +57,31 @@ else
   fail "launcher info command succeeds ($info_output)"
 fi
 
+eof_fixture="$TMP/eof-fixture"
+mkdir -p "$eof_fixture/scripts"
+cp "$ROOT/onescript" "$eof_fixture/onescript"
+cat >"$eof_fixture/scripts/eof-probe.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'eof_probe_output\n'
+EOF
+chmod 700 "$eof_fixture/onescript" "$eof_fixture/scripts/eof-probe.sh"
+printf '%s\n' '# id	category	display_name	description	requirements	path	menu_safe' >"$eof_fixture/catalog.tsv"
+printf '%s' $'eof-probe\ttest\tEOF probe\tFinal row without newline\tBash\tscripts/eof-probe.sh\tyes' >>"$eof_fixture/catalog.tsv"
+(cd "$eof_fixture" && sha256sum onescript catalog.tsv scripts/eof-probe.sh >SHA256SUMS)
+if eof_output="$("$eof_fixture/onescript" list 2>&1)"; then eof_status=0; else eof_status=$?; fi
+assert_eq "list accepts a final catalog row without a newline" "0" "$eof_status"
+assert_contains "list includes a final catalog row without a newline" "$eof_output" $'eof-probe\ttest\tyes\tEOF probe'
+if eof_output="$("$eof_fixture/onescript" info eof-probe 2>&1)"; then eof_status=0; else eof_status=$?; fi
+assert_eq "info loads a final catalog row without a newline" "0" "$eof_status"
+assert_contains "info reports a final catalog row without a newline" "$eof_output" 'module_id=eof-probe'
+if eof_output="$("$eof_fixture/onescript" run eof-probe 2>&1)"; then eof_status=0; else eof_status=$?; fi
+assert_eq "run loads a final catalog row without a newline" "0" "$eof_status"
+assert_contains "run executes a final catalog row without a newline" "$eof_output" 'eof_probe_output'
+if eof_output="$("$eof_fixture/onescript" doctor 2>&1)"; then eof_status=0; else eof_status=$?; fi
+assert_eq "doctor verifies a final catalog row without a newline" "0" "$eof_status"
+assert_contains "doctor counts a final catalog row without a newline" "$eof_output" 'modules=1'
+assert_contains "doctor checksum-covers a final catalog row without a newline" "$eof_output" 'checksums=ok'
+
 fixture="$TMP/run-fixture"
 mkdir -p "$fixture/scripts"
 cp "$ROOT/onescript" "$fixture/onescript"
