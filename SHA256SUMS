@@ -1,0 +1,4 @@
+5bb1e14491437c42cf6d5169186a2545176dcbbf5ba4367d84aabf0e851f0a23  scripts/cpanel-followup-triage.sh
+156ea405829ec5c27ed7a462a23e2fe9752704467c93fbc652aef205d24ca65d  scripts/directory-sizes.sh
+cf4606e3cd496dd9d8ca9db1281488507e3abeb2f45f460f1af070297a3fec22  scripts/exim-queue-health.sh
+d260a50a2fb3fa0af09edf310da8006246924cf4319a05ad2935c19fd91911ed  scripts/vps-profile.sh
