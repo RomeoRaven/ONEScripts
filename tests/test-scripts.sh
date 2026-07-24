@@ -56,6 +56,18 @@ for relative in "${SCRIPTS[@]}"; do
 
   version_output="$("$path" --version 2>/dev/null || true)"
   assert_eq "$relative --version" "$VERSION" "$version_output"
+
+  isolated_dir="$TMP/isolated-$(basename "$relative" .sh)"
+  mkdir -p "$isolated_dir"
+  cp "$path" "$isolated_dir/module.sh"
+  chmod 700 "$isolated_dir/module.sh"
+  if "$isolated_dir/module.sh" --help >/dev/null 2>&1; then
+    pass "$relative remains runnable outside the catalog"
+  else
+    fail "$relative remains runnable outside the catalog"
+  fi
+  isolated_version="$("$isolated_dir/module.sh" --version 2>/dev/null || true)"
+  assert_eq "$relative isolated --version" "$VERSION" "$isolated_version"
 done
 
 PROFILE_SCRIPT="$ROOT/scripts/vps-profile.sh"
@@ -389,13 +401,14 @@ CI_FILE="$ROOT/.github/workflows/ci.yml"
 if [[ -f "$CI_FILE" ]] \
   && grep -Fq 'koalaman/shellcheck@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb' "$CI_FILE" \
   && grep -Fq 'persist-credentials: false' "$CI_FILE" \
+  && grep -Fq 'scripts/*.sh tests/*.sh onescript' "$CI_FILE" \
   && ! grep -Fq 'apt-get install' "$CI_FILE"; then
   pass "CI pins the exact ShellCheck image"
 else
   fail "CI pins the exact ShellCheck image"
 fi
 
-unsafe_hits="$(grep -RInE 'curl[[:space:]]+(-[^[:space:]]*k|--insecure)|source[[:space:]]*<\(curl|bash[[:space:]]*<\(curl' "$ROOT/scripts" 2>/dev/null || true)"
+unsafe_hits="$(grep -HnE 'curl[[:space:]]+(-[^[:space:]]*k|--insecure)|source[[:space:]]*<\(curl|bash[[:space:]]*<\(curl' "$ROOT/onescript" "$ROOT"/scripts/*.sh 2>/dev/null || true)"
 assert_eq "active scripts contain no insecure remote execution" "" "$unsafe_hits"
 
 if [[ -f "$ROOT/SHA256SUMS" ]] && (cd "$ROOT" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
@@ -403,6 +416,13 @@ if [[ -f "$ROOT/SHA256SUMS" ]] && (cd "$ROOT" && sha256sum -c SHA256SUMS >/dev/n
 else
   fail "SHA256SUMS verifies"
 fi
+for checksummed in onescript catalog.tsv "${SCRIPTS[@]}"; do
+  if grep -Eq "^[0-9a-f]{64}  ${checksummed//./\\.}$" "$ROOT/SHA256SUMS"; then
+    pass "SHA256SUMS covers $checksummed"
+  else
+    fail "SHA256SUMS covers $checksummed"
+  fi
+done
 
 if [[ -f "$ROOT/README.md" ]]; then
   for relative in "${SCRIPTS[@]}"; do
@@ -442,6 +462,12 @@ if ((${#legacy_present[@]} == 0)); then
   pass "legacy executables are absent from the active tree"
 else
   fail "legacy executables are absent from the active tree (${legacy_present[*]})"
+fi
+
+if "$ROOT/tests/test-launcher.sh"; then
+  pass "master launcher behavioral suite passes"
+else
+  fail "master launcher behavioral suite passes"
 fi
 
 printf '\nRESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

@@ -1,0 +1,5 @@
+# id	category	display_name	description	requirements	path	menu_safe
+vps-profile	system	VPS profile	Privacy-reduced VPS and cPanel profile	Bash 4+, standard Linux tools; optional cPanel utilities	scripts/vps-profile.sh	yes
+cpanel-followup-triage	cpanel	cPanel follow-up triage	Focused cPanel service, mail queue, and listener triage	Bash 4+, systemctl, ss; Exim utilities when available	scripts/cpanel-followup-triage.sh	yes
+directory-sizes	storage	Directory sizes	Immediate subdirectory disk usage, largest first	Bash 4+, find, du, sort	scripts/directory-sizes.sh	yes
+exim-queue-health	mail	Exim queue health	Privacy-safe Exim queue counts	Bash 4+, Exim; exiqgrep recommended	scripts/exim-queue-health.sh	yes
