@@ -41,6 +41,16 @@ if list_output="$("$ROOT/onescript" list 2>&1)"; then
   assert_contains "launcher list includes cpanel follow-up" "$list_output" $'cpanel-followup-triage\tcpanel\tyes\tcPanel follow-up triage\tFocused cPanel service, mail queue, and listener triage'
   assert_contains "launcher list includes directory sizes" "$list_output" $'directory-sizes\tstorage\tyes\tDirectory sizes\tImmediate subdirectory disk usage, largest first'
   assert_contains "launcher list includes Exim queue health" "$list_output" $'exim-queue-health\tmail\tyes\tExim queue health\tPrivacy-safe Exim queue counts'
+  assert_contains "launcher list includes filesystem health" "$list_output" $'filesystem-health\tsystem\tyes\tFilesystem health\tCapacity and inode pressure without device names'
+  assert_contains "launcher list includes memory pressure" "$list_output" $'memory-pressure\tsystem\tyes\tMemory pressure\tMemory, swap, load, and PSI summary'
+  assert_contains "launcher list includes service health" "$list_output" $'service-health\tservices\tyes\tService health\tAggregate systemd state and failed-unit count'
+  assert_contains "launcher list includes listener exposure" "$list_output" $'listener-exposure\tnetwork\tyes\tListener exposure\tAddress-free listener port and scope inventory'
+  assert_contains "launcher list includes update posture" "$list_output" $'update-posture\tpackages\tyes\tUpdate posture\tCached APT or DNF update and reboot posture'
+  assert_contains "launcher list includes backup freshness" "$list_output" $'backup-freshness\tbackup\tno\tBackup freshness\tNewest explicit backup artifact age'
+  assert_contains "launcher list includes endpoint health" "$list_output" $'endpoint-health\tnetwork\tno\tEndpoint health\tHTTP status and latency without URL disclosure'
+  assert_contains "launcher list includes TLS expiry" "$list_output" $'tls-expiry\tnetwork\tno\tTLS expiry\tTLS verification and expiry without target disclosure'
+  assert_contains "launcher list includes container health" "$list_output" $'container-health\tcontainers\tyes\tContainer health\tAggregate Docker or Podman container state'
+  assert_contains "launcher list includes log storage" "$list_output" $'log-storage\tstorage\tyes\tLog storage\tAllocated log-directory size without content reads'
 else
   fail "launcher list command succeeds ($list_output)"
 fi

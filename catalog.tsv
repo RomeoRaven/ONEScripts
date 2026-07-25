@@ -3,3 +3,13 @@ vps-profile	system	VPS profile	Privacy-reduced VPS and cPanel profile	Bash 4+, s
 cpanel-followup-triage	cpanel	cPanel follow-up triage	Focused cPanel service, mail queue, and listener triage	Bash 4+, systemctl, ss; Exim utilities when available	scripts/cpanel-followup-triage.sh	yes
 directory-sizes	storage	Directory sizes	Immediate subdirectory disk usage, largest first	Bash 4+, find, du, sort	scripts/directory-sizes.sh	yes
 exim-queue-health	mail	Exim queue health	Privacy-safe Exim queue counts	Bash 4+, Exim; exiqgrep recommended	scripts/exim-queue-health.sh	yes
+filesystem-health	system	Filesystem health	Capacity and inode pressure without device names	Bash 4+, GNU df	scripts/filesystem-health.sh	yes
+memory-pressure	system	Memory pressure	Memory, swap, load, and PSI summary	Bash 4+, Linux procfs, awk	scripts/memory-pressure.sh	yes
+service-health	services	Service health	Aggregate systemd state and failed-unit count	Bash 4+, systemctl	scripts/service-health.sh	yes
+listener-exposure	network	Listener exposure	Address-free listener port and scope inventory	Bash 4+, ss	scripts/listener-exposure.sh	yes
+update-posture	packages	Update posture	Cached APT or DNF update and reboot posture	Bash 4+, apt-get or dnf	scripts/update-posture.sh	yes
+backup-freshness	backup	Backup freshness	Newest explicit backup artifact age	Bash 4+, find, stat, GNU date, mktemp	scripts/backup-freshness.sh	no
+endpoint-health	network	Endpoint health	HTTP status and latency without URL disclosure	Bash 4+, curl	scripts/endpoint-health.sh	no
+tls-expiry	network	TLS expiry	TLS verification and expiry without target disclosure	Bash 4+, OpenSSL, GNU date, timeout	scripts/tls-expiry.sh	no
+container-health	containers	Container health	Aggregate Docker or Podman container state	Bash 4+; optional Docker or Podman	scripts/container-health.sh	yes
+log-storage	storage	Log storage	Allocated log-directory size without content reads	Bash 4+, GNU du	scripts/log-storage.sh	yes

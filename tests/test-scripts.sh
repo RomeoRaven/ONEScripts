@@ -8,7 +8,32 @@ SCRIPTS=(
   "scripts/cpanel-followup-triage.sh"
   "scripts/directory-sizes.sh"
   "scripts/exim-queue-health.sh"
+  "scripts/filesystem-health.sh"
+  "scripts/memory-pressure.sh"
+  "scripts/service-health.sh"
+  "scripts/listener-exposure.sh"
+  "scripts/update-posture.sh"
+  "scripts/backup-freshness.sh"
+  "scripts/endpoint-health.sh"
+  "scripts/tls-expiry.sh"
+  "scripts/container-health.sh"
+  "scripts/log-storage.sh"
 )
+RELEASED_SCRIPTS=(
+  "scripts/vps-profile.sh"
+  "scripts/cpanel-followup-triage.sh"
+  "scripts/directory-sizes.sh"
+  "scripts/exim-queue-health.sh"
+)
+
+expected_version() {
+  case "$1" in
+    scripts/vps-profile.sh|scripts/cpanel-followup-triage.sh|scripts/directory-sizes.sh|scripts/exim-queue-health.sh)
+      printf '2.0.0\n'
+      ;;
+    *) printf '2.1.0\n' ;;
+  esac
+}
 PASS=0
 FAIL=0
 TMP="$(mktemp -d)"
@@ -55,7 +80,8 @@ for relative in "${SCRIPTS[@]}"; do
   fi
 
   version_output="$("$path" --version 2>/dev/null || true)"
-  assert_eq "$relative --version" "$VERSION" "$version_output"
+  script_version="$(expected_version "$relative")"
+  assert_eq "$relative --version" "$script_version" "$version_output"
 
   isolated_dir="$TMP/isolated-$(basename "$relative" .sh)"
   mkdir -p "$isolated_dir"
@@ -67,7 +93,7 @@ for relative in "${SCRIPTS[@]}"; do
     fail "$relative remains runnable outside the catalog"
   fi
   isolated_version="$("$isolated_dir/module.sh" --version 2>/dev/null || true)"
-  assert_eq "$relative isolated --version" "$VERSION" "$isolated_version"
+  assert_eq "$relative isolated --version" "$script_version" "$isolated_version"
 done
 
 PROFILE_SCRIPT="$ROOT/scripts/vps-profile.sh"
@@ -432,6 +458,9 @@ if [[ -f "$ROOT/README.md" ]]; then
     else
       fail "README catalogs $name"
     fi
+  done
+  for relative in "${RELEASED_SCRIPTS[@]}"; do
+    name="${relative##*/}"
     expected_url="https://raw.githubusercontent.com/RomeoRaven/ONEScripts/v${VERSION}/${relative}"
     checksum="$(sha256sum "$ROOT/$relative" 2>/dev/null | awk '{print $1}')"
     invocation_line="$(grep -F "$expected_url" "$ROOT/README.md" 2>/dev/null || true)"
@@ -462,6 +491,12 @@ if ((${#legacy_present[@]} == 0)); then
   pass "legacy executables are absent from the active tree"
 else
   fail "legacy executables are absent from the active tree (${legacy_present[*]})"
+fi
+
+if "$ROOT/tests/test-linux-modules.sh"; then
+  pass "Linux module behavioral suite passes"
+else
+  fail "Linux module behavioral suite passes"
 fi
 
 if "$ROOT/tests/test-launcher.sh"; then
