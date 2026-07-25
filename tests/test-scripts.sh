@@ -2,7 +2,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="2.0.0"
+VERSION="2.1.0"
 SCRIPTS=(
   "scripts/vps-profile.sh"
   "scripts/cpanel-followup-triage.sh"
@@ -19,12 +19,7 @@ SCRIPTS=(
   "scripts/container-health.sh"
   "scripts/log-storage.sh"
 )
-RELEASED_SCRIPTS=(
-  "scripts/vps-profile.sh"
-  "scripts/cpanel-followup-triage.sh"
-  "scripts/directory-sizes.sh"
-  "scripts/exim-queue-health.sh"
-)
+RELEASED_SCRIPTS=("${SCRIPTS[@]}")
 
 expected_version() {
   case "$1" in
@@ -474,7 +469,21 @@ if [[ -f "$ROOT/README.md" ]]; then
     else
       fail "README uses a race-safe temporary download for $name"
     fi
+    if [[ -n "$invocation_line" ]] && bash -n -c "$invocation_line" 2>/dev/null; then
+      pass "README invocation parses for $name"
+    else
+      fail "README invocation parses for $name"
+    fi
   done
+  if grep -Fq 'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git' "$ROOT/README.md" \
+    && grep -Fq 'sha256sum -c --strict SHA256SUMS' "$ROOT/README.md" \
+    && grep -Fq './onescript doctor' "$ROOT/README.md"; then
+    pass "README provides a pinned verified v2.1.0 catalog checkout"
+  else
+    fail "README provides a pinned verified v2.1.0 catalog checkout"
+  fi
+  release_hold_hits="$(grep -nE 'release candidate|not part of the existing|only when that release is approved|until the v2[.]1[.]0 tag' "$ROOT/README.md" 2>/dev/null || true)"
+  assert_eq "README removes v2.1.0 candidate and release-hold language" "" "$release_hold_hits"
 else
   fail "README exists"
 fi
