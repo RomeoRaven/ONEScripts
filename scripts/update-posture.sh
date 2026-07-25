@@ -33,6 +33,7 @@ fi
 manager='none'
 updates_total=0
 updates_security=0
+updates_deferred=0
 APT_GET_BIN="${APT_GET_BIN:-$(command -v apt-get 2>/dev/null || true)}"
 DNF_BIN="${DNF_BIN:-$(command -v dnf 2>/dev/null || true)}"
 if [[ -n "$APT_GET_BIN" && -x "$APT_GET_BIN" ]]; then
@@ -41,7 +42,20 @@ if [[ -n "$APT_GET_BIN" && -x "$APT_GET_BIN" ]]; then
     printf 'ERROR: apt update simulation failed\n' >&2
     exit 1
   fi
-  updates_total="$(awk '/^Inst /{count++} END{print count+0}' <<<"$raw")"
+  installable_count="$(awk '/^Inst /{count++} END{print count+0}' <<<"$raw")"
+  updates_deferred="$(awk '
+    {
+      for (i = 2; i < NF; i++) {
+        if ($i == "not" && $(i + 1) ~ /^upgraded[.]?$/ && $(i - 1) ~ /^[0-9]+$/) {
+          print $(i - 1)
+          found = 1
+          exit
+        }
+      }
+    }
+    END { if (!found) print 0 }
+  ' <<<"$raw")"
+  updates_total=$((installable_count + updates_deferred))
   updates_security="$(awk 'BEGIN{IGNORECASE=1} /^Inst / && /security/{count++} END{print count+0}' <<<"$raw")"
 elif [[ -n "$DNF_BIN" && -x "$DNF_BIN" ]]; then
   manager='dnf'
@@ -73,5 +87,5 @@ if ((updates_total > 0 || updates_security > 0)) || [[ "$reboot_required" == 'ye
   status='warning'
 fi
 
-printf 'status=%s\nmanager=%s\nupdates_total=%d\nupdates_security=%d\nreboot_required=%s\n' \
-  "$status" "$manager" "$updates_total" "$updates_security" "$reboot_required"
+printf 'status=%s\nmanager=%s\nupdates_total=%d\nupdates_security=%d\nupdates_deferred=%d\nreboot_required=%s\n' \
+  "$status" "$manager" "$updates_total" "$updates_security" "$updates_deferred" "$reboot_required"

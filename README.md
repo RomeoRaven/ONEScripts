@@ -136,7 +136,7 @@ Lists listener protocol, port, and bind scope (`loopback`, `specific-address`, o
 
 ### `update-posture.sh`
 
-Counts updates visible in existing APT or DNF metadata and checks the reboot-required marker. It never refreshes metadata, lists package names, installs updates, or reboots.
+Counts updates visible in existing APT or DNF metadata, reports deferred/kept-back APT candidates as a privacy-safe aggregate, and checks the reboot-required marker. It never refreshes metadata, lists package names, installs updates, or reboots.
 
 ```bash
 ./scripts/update-posture.sh
