@@ -480,11 +480,13 @@ if [[ -f "$ROOT/README.md" ]]; then
       fail "README canonical invocation parses for $name"
     fi
   done
+  mapfile -t readme_download_lines < <(grep -F -- 'curl -fsSLo ' "$ROOT/README.md" 2>/dev/null || true)
+  assert_eq "README has exactly 14 standalone download invocations" "14" "${#readme_download_lines[@]}"
   checkout_heading='Version-pinned verified checkout:'
-  checkout_clone='git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git'
-  expected_checkout_block=$'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git\ncd ONEScripts\nsha256sum -c --strict SHA256SUMS\n./onescript doctor'
+  checkout_clone='git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git &&'
+  expected_checkout_block=$'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git &&\ncd ONEScripts &&\nsha256sum -c --strict SHA256SUMS &&\n./onescript doctor'
   checkout_heading_count="$(grep -Fxc -- "$checkout_heading" "$ROOT/README.md" 2>/dev/null || true)"
-  checkout_clone_count="$(grep -Fxc -- "$checkout_clone" "$ROOT/README.md" 2>/dev/null || true)"
+  mapfile -t checkout_clone_lines < <(grep -F -- 'git clone' "$ROOT/README.md" 2>/dev/null || true)
   actual_checkout_block="$(
     awk -v heading="$checkout_heading" '
       $0 == heading { state = 1; next }
@@ -496,8 +498,49 @@ if [[ -f "$ROOT/README.md" ]]; then
     ' "$ROOT/README.md"
   )"
   assert_eq "README has exactly one verified-checkout heading" "1" "$checkout_heading_count"
-  assert_eq "README has exactly one pinned v2.1.0 clone command" "1" "$checkout_clone_count"
+  assert_eq "README has exactly one clone command" "1" "${#checkout_clone_lines[@]}"
+  assert_eq "README clone command is the fail-closed pinned v2.1.0 form" "$checkout_clone" "${checkout_clone_lines[0]:-missing}"
   assert_eq "README verified-checkout fence is the exact canonical block" "$expected_checkout_block" "$actual_checkout_block"
+
+  checkout_probe="$TMP/checkout-probe"
+  checkout_marker="$checkout_probe/doctor-ran"
+  checkout_doctor_template="$checkout_probe/onescript"
+  mkdir -p "$checkout_probe/bin" "$checkout_probe/ONEScripts"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    "[[ \"\${CHECKOUT_GIT_FAIL:-0}\" == 1 ]] && exit 31" \
+    'mkdir -p ONEScripts' \
+    "cp \"\$CHECKOUT_DOCTOR_TEMPLATE\" ONEScripts/onescript" \
+    'chmod 700 ONEScripts/onescript' >"$checkout_probe/bin/git"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    "[[ \"\${CHECKOUT_SHA_FAIL:-0}\" == 1 ]] && exit 32" \
+    'exit 0' >"$checkout_probe/bin/sha256sum"
+  printf '%s\n' '#!/usr/bin/env bash' "printf 'doctor-ran\\n' >\"\$CHECKOUT_MARKER\"" >"$checkout_doctor_template"
+  cp "$checkout_doctor_template" "$checkout_probe/ONEScripts/onescript"
+  chmod 700 "$checkout_probe/bin/git" "$checkout_probe/bin/sha256sum" "$checkout_doctor_template" "$checkout_probe/ONEScripts/onescript"
+  if (cd "$checkout_probe" && CHECKOUT_GIT_FAIL=1 CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1; then
+    fail "README verified checkout stops after clone failure"
+  elif [[ ! -e "$checkout_marker" ]]; then
+    pass "README verified checkout stops after clone failure"
+  else
+    fail "README verified checkout stops after clone failure"
+  fi
+  rm -rf "$checkout_probe/ONEScripts" "$checkout_marker"
+  if (cd "$checkout_probe" && CHECKOUT_SHA_FAIL=1 CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1; then
+    fail "README verified checkout stops after checksum failure"
+  elif [[ ! -e "$checkout_marker" ]]; then
+    pass "README verified checkout stops after checksum failure"
+  else
+    fail "README verified checkout stops after checksum failure"
+  fi
+  rm -rf "$checkout_probe/ONEScripts" "$checkout_marker"
+  if (cd "$checkout_probe" && CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1 \
+    && [[ -f "$checkout_marker" ]]; then
+    pass "README verified checkout reaches doctor after successful verification"
+  else
+    fail "README verified checkout reaches doctor after successful verification"
+  fi
   release_hold_hits="$(grep -nE 'release candidate|not part of the existing|only when that release is approved|until the v2[.]1[.]0 tag' "$ROOT/README.md" 2>/dev/null || true)"
   assert_eq "README removes v2.1.0 candidate and release-hold language" "" "$release_hold_hits"
 else

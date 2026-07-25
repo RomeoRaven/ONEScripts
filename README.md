@@ -21,9 +21,9 @@ The v2.1.0 release provides the complete verified catalog: `onescript`, `catalog
 Version-pinned verified checkout:
 
 ```bash
-git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git
-cd ONEScripts
-sha256sum -c --strict SHA256SUMS
+git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git &&
+cd ONEScripts &&
+sha256sum -c --strict SHA256SUMS &&
 ./onescript doctor
 ```
 
@@ -255,10 +255,10 @@ Each version-pinned command downloads into a private temporary directory, verifi
 
 ## Direct module use
 
-Clone the repository and run a script directly:
+After completing the version-pinned verified checkout above, run a script directly:
 
 ```bash
-git clone https://github.com/RomeoRaven/ONEScripts.git && cd ONEScripts && ./scripts/vps-profile.sh ./vps-profile.txt
+./scripts/vps-profile.sh ./vps-profile.txt
 ```
 
 Every module supports `--help` and `--version` and remains directly executable without the master.
