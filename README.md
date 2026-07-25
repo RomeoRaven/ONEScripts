@@ -7,7 +7,7 @@ Every module remains standalone: download only the check you need, verify its ch
 ## Safety contract
 
 - Active scripts are read-only checks. They do not install packages, restart services, delete mail, modify firewall rules, or rewrite configuration.
-- Scripts do not intentionally display credentials, message contents, machine identifiers, or unredacted public network addresses.
+- Default script output does not intentionally display credentials, message contents, machine identifiers, or unredacted public network addresses. Explicit `--show-mounts`, `--show-units`, `--show-names`, and `--show-paths` options reveal only the selected local metadata.
 - The master uses the checked-in `catalog.tsv` allowlist. It never sources modules, evaluates argument strings, downloads code, installs packages, or performs remediation.
 - Catalog paths are constrained to regular executable files under a real, non-linked `scripts/` directory; linked catalogs, module directories, and module files are rejected.
 - Remote commands download a version-tagged file, verify SHA-256, and execute only after verification succeeds.
@@ -16,7 +16,7 @@ Every module remains standalone: download only the check you need, verify its ch
 
 ## Master `onescript` CLI
 
-The master requires a complete verified checkout containing `onescript`, `catalog.tsv`, `SHA256SUMS`, and `scripts/`. Wave 0 is not part of the existing `v2.0.0` release; a version-pinned installation command will be added only when its release is approved and published.
+The master requires a complete verified checkout containing `onescript`, `catalog.tsv`, `SHA256SUMS`, and `scripts/`. The launcher and Linux server diagnostics wave are v2.1.0 release candidates and are not part of the existing `v2.0.0` release; version-pinned installation commands will be added only when that release is approved and published.
 
 Verify the installed catalog:
 
@@ -98,6 +98,92 @@ One-line invocation:
 (tmp_dir="$(mktemp -d)" && chmod 700 "$tmp_dir" && trap 'rm -rf "$tmp_dir"' EXIT && curl -fsSLo "$tmp_dir/exim-queue-health.sh" 'https://raw.githubusercontent.com/RomeoRaven/ONEScripts/v2.0.0/scripts/exim-queue-health.sh' && printf '%s  %s\n' 'cf4606e3cd496dd9d8ca9db1281488507e3abeb2f45f460f1af070297a3fec22' "$tmp_dir/exim-queue-health.sh" | sha256sum -c - && chmod 700 "$tmp_dir/exim-queue-health.sh" && "$tmp_dir/exim-queue-health.sh")
 ```
 
+## Linux server diagnostics wave (v2.1.0 candidate)
+
+These modules are available from the current checkout. Findings use concise `key=value` output. A successful collection returns `0` even when `status=warning|critical|stale`; usage errors return `2`, and collection failures return `1`.
+
+### `filesystem-health.sh`
+
+Reports mounted-filesystem capacity and inode pressure by index, without device or mount names by default. Default warning and critical thresholds are 85% and 95%; use `--show-mounts` for local diagnosis.
+
+```bash
+./scripts/filesystem-health.sh
+```
+
+### `memory-pressure.sh`
+
+Reports memory and swap use, one-minute load normalized by online CPU count, and Linux PSI values when available. It does not list processes or command lines.
+
+```bash
+./scripts/memory-pressure.sh
+```
+
+### `service-health.sh`
+
+Reports aggregate systemd state and failed-unit count. Unit names remain omitted unless `--show-units` is explicitly supplied.
+
+```bash
+./scripts/service-health.sh
+```
+
+### `listener-exposure.sh`
+
+Lists listener protocol, port, and bind scope (`loopback`, `specific-address`, or `all-interfaces`) without displaying literal addresses or process details.
+
+```bash
+./scripts/listener-exposure.sh
+```
+
+### `update-posture.sh`
+
+Counts updates visible in existing APT or DNF metadata and checks the reboot-required marker. It never refreshes metadata, lists package names, installs updates, or reboots.
+
+```bash
+./scripts/update-posture.sh
+```
+
+### `backup-freshness.sh`
+
+Finds the newest regular file among explicit files and immediate directory entries. It does not recurse and reports age/count only; use `--show-names` or `--show-paths` explicitly for local diagnosis.
+
+```bash
+./scripts/backup-freshness.sh --max-hours 24 /srv/backups
+```
+
+### `endpoint-health.sh`
+
+Probes explicit HTTP(S) endpoints and reports status and latency by input index. URLs, query strings, headers, and response bodies are omitted.
+
+```bash
+./scripts/endpoint-health.sh https://example.com/health
+```
+
+### `tls-expiry.sh`
+
+Verifies explicit TLS targets and reports certificate lifetime by input index. Hostnames, addresses, subjects, and issuers are omitted.
+
+```bash
+./scripts/tls-expiry.sh example.com:443
+```
+
+### `container-health.sh`
+
+Reports aggregate Docker or Podman running, stopped, and unhealthy counts. Names, images, IDs, ports, labels, and commands are omitted. If Docker is installed but unavailable, a usable Podman runtime is tried.
+
+```bash
+./scripts/container-health.sh
+```
+
+### `log-storage.sh`
+
+Measures allocated size for explicit log directories, defaulting to `/var/log`, without reading log contents. Paths are omitted unless `--show-paths` is supplied. If permissions hide a child directory but `du` still returns a numeric total, the result is retained and marked `collection_complete=no`.
+
+```bash
+./scripts/log-storage.sh
+```
+
+These modules intentionally have no remote one-line invocation until the v2.1.0 tag and release checksums are approved and published.
+
 ## Direct module use
 
 Clone the repository and run a script directly:
@@ -134,7 +220,7 @@ A new active module must:
 4. Include behavioral coverage where practical.
 5. Add one valid `catalog.tsv` row with a stable ID, category, display name, description, requirements summary, path, and `yes|no` safe-default flag.
 6. Pass Bash parsing, ShellCheck, the repository test suite, launcher tests, and checksum verification.
-7. Add the module checksum to `SHA256SUMS` and include one version-pinned, checksum-bound invocation in this README.
+7. Add the module checksum to `SHA256SUMS`, document direct checkout use, and add a version-pinned checksum-bound remote invocation when the containing release is published.
 
 Ordinary module additions do not require launcher code changes. Use `menu_safe=no` when a module cannot run meaningfully or safely without explicit arguments; it remains available through direct execution and `onescript run`.
 
