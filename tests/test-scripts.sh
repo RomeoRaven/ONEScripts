@@ -458,30 +458,39 @@ if [[ -f "$ROOT/README.md" ]]; then
     name="${relative##*/}"
     expected_url="https://raw.githubusercontent.com/RomeoRaven/ONEScripts/v${VERSION}/${relative}"
     checksum="$(sha256sum "$ROOT/$relative" 2>/dev/null | awk '{print $1}')"
-    invocation_line="$(grep -F "$expected_url" "$ROOT/README.md" 2>/dev/null || true)"
-    if [[ -n "$invocation_line" && "$invocation_line" == *"$checksum"* ]]; then
-      pass "README pins and checksum-binds $name"
+    case "$relative" in
+      scripts/vps-profile.sh) invocation_args=' ./vps-profile.txt' ;;
+      scripts/directory-sizes.sh) invocation_args=' .' ;;
+      scripts/backup-freshness.sh) invocation_args=' /srv/backups' ;;
+      scripts/endpoint-health.sh) invocation_args=' https://example.com/health' ;;
+      scripts/tls-expiry.sh) invocation_args=' example.com:443' ;;
+      scripts/log-storage.sh) invocation_args=' /var/log' ;;
+      *) invocation_args='' ;;
+    esac
+    expected_invocation="(tmp_dir=\"\$(mktemp -d)\" && chmod 700 \"\$tmp_dir\" && trap 'rm -rf \"\$tmp_dir\"' EXIT && curl -fsSLo \"\$tmp_dir/$name\" '$expected_url' && printf '%s  %s\\n' '$checksum' \"\$tmp_dir/$name\" | sha256sum -c - && chmod 700 \"\$tmp_dir/$name\" && \"\$tmp_dir/$name\"$invocation_args)"
+    mapfile -t invocation_lines < <(grep -F -- "$expected_url" "$ROOT/README.md" 2>/dev/null || true)
+    if ((${#invocation_lines[@]} == 1)) && [[ "${invocation_lines[0]}" == "$expected_invocation" ]]; then
+      pass "README has exactly one canonical invocation for $name"
     else
-      fail "README pins and checksum-binds $name"
+      fail "README has exactly one canonical invocation for $name"
     fi
-    if [[ "$invocation_line" == \(* && "$invocation_line" == *'mktemp -d'* && "$invocation_line" == *"trap 'rm -rf"* && "$invocation_line" != *"/tmp/$name"* ]]; then
-      pass "README uses a race-safe temporary download for $name"
+    if bash -n -c "$expected_invocation" 2>/dev/null; then
+      pass "README canonical invocation parses for $name"
     else
-      fail "README uses a race-safe temporary download for $name"
-    fi
-    if [[ -n "$invocation_line" ]] && bash -n -c "$invocation_line" 2>/dev/null; then
-      pass "README invocation parses for $name"
-    else
-      fail "README invocation parses for $name"
+      fail "README canonical invocation parses for $name"
     fi
   done
-  if grep -Fq 'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git' "$ROOT/README.md" \
-    && grep -Fq 'sha256sum -c --strict SHA256SUMS' "$ROOT/README.md" \
-    && grep -Fq './onescript doctor' "$ROOT/README.md"; then
-    pass "README provides a pinned verified v2.1.0 catalog checkout"
-  else
-    fail "README provides a pinned verified v2.1.0 catalog checkout"
-  fi
+  checkout_block_count="$(
+    awk '
+      $0 == "git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git" { state = 1; next }
+      state == 1 && $0 == "cd ONEScripts" { state = 2; next }
+      state == 2 && $0 == "sha256sum -c --strict SHA256SUMS" { state = 3; next }
+      state == 3 && $0 == "./onescript doctor" { count++; state = 0; next }
+      { state = 0 }
+      END { print count + 0 }
+    ' "$ROOT/README.md"
+  )"
+  assert_eq "README has exactly one contiguous verified v2.1.0 checkout block" "1" "$checkout_block_count"
   release_hold_hits="$(grep -nE 'release candidate|not part of the existing|only when that release is approved|until the v2[.]1[.]0 tag' "$ROOT/README.md" 2>/dev/null || true)"
   assert_eq "README removes v2.1.0 candidate and release-hold language" "" "$release_hold_hits"
 else
