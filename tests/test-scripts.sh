@@ -2,7 +2,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="2.0.0"
+VERSION="2.1.0"
 SCRIPTS=(
   "scripts/vps-profile.sh"
   "scripts/cpanel-followup-triage.sh"
@@ -19,12 +19,7 @@ SCRIPTS=(
   "scripts/container-health.sh"
   "scripts/log-storage.sh"
 )
-RELEASED_SCRIPTS=(
-  "scripts/vps-profile.sh"
-  "scripts/cpanel-followup-triage.sh"
-  "scripts/directory-sizes.sh"
-  "scripts/exim-queue-health.sh"
-)
+RELEASED_SCRIPTS=("${SCRIPTS[@]}")
 
 expected_version() {
   case "$1" in
@@ -451,6 +446,7 @@ for checksummed in onescript catalog.tsv "${SCRIPTS[@]}"; do
 done
 
 if [[ -f "$ROOT/README.md" ]]; then
+  mapfile -t readme_lines <"$ROOT/README.md"
   for relative in "${SCRIPTS[@]}"; do
     name="${relative##*/}"
     if grep -Fq "$name" "$ROOT/README.md"; then
@@ -463,18 +459,104 @@ if [[ -f "$ROOT/README.md" ]]; then
     name="${relative##*/}"
     expected_url="https://raw.githubusercontent.com/RomeoRaven/ONEScripts/v${VERSION}/${relative}"
     checksum="$(sha256sum "$ROOT/$relative" 2>/dev/null | awk '{print $1}')"
-    invocation_line="$(grep -F "$expected_url" "$ROOT/README.md" 2>/dev/null || true)"
-    if [[ -n "$invocation_line" && "$invocation_line" == *"$checksum"* ]]; then
-      pass "README pins and checksum-binds $name"
+    case "$relative" in
+      scripts/vps-profile.sh) invocation_args=' ./vps-profile.txt' ;;
+      scripts/directory-sizes.sh) invocation_args=' .' ;;
+      scripts/backup-freshness.sh) invocation_args=' /srv/backups' ;;
+      scripts/endpoint-health.sh) invocation_args=' https://example.com/health' ;;
+      scripts/tls-expiry.sh) invocation_args=' example.com:443' ;;
+      scripts/log-storage.sh) invocation_args=' /var/log' ;;
+      *) invocation_args='' ;;
+    esac
+    expected_invocation="(tmp_dir=\"\$(mktemp -d)\" && chmod 700 \"\$tmp_dir\" && trap 'rm -rf \"\$tmp_dir\"' EXIT && curl -fsSLo \"\$tmp_dir/$name\" '$expected_url' && printf '%s  %s\\n' '$checksum' \"\$tmp_dir/$name\" | sha256sum -c - && chmod 700 \"\$tmp_dir/$name\" && \"\$tmp_dir/$name\"$invocation_args)"
+    invocation_indexes=()
+    for readme_index in "${!readme_lines[@]}"; do
+      if [[ "${readme_lines[$readme_index]}" == *"$expected_url"* ]]; then
+        invocation_indexes+=("$readme_index")
+      fi
+    done
+    if ((${#invocation_indexes[@]} == 1)); then
+      invocation_index="${invocation_indexes[0]}"
     else
-      fail "README pins and checksum-binds $name"
+      invocation_index=-1
     fi
-    if [[ "$invocation_line" == \(* && "$invocation_line" == *'mktemp -d'* && "$invocation_line" == *"trap 'rm -rf"* && "$invocation_line" != *"/tmp/$name"* ]]; then
-      pass "README uses a race-safe temporary download for $name"
+    if ((invocation_index > 0 && invocation_index + 1 < ${#readme_lines[@]})) \
+      && [[ "${readme_lines[$invocation_index]}" == "$expected_invocation" ]] \
+      && [[ "${readme_lines[$((invocation_index - 1))]}" == '```bash' ]] \
+      && [[ "${readme_lines[$((invocation_index + 1))]}" == '```' ]]; then
+      pass "README has exactly one single-line canonical fence for $name"
     else
-      fail "README uses a race-safe temporary download for $name"
+      fail "README has exactly one single-line canonical fence for $name"
+    fi
+    if bash -n -c "$expected_invocation" 2>/dev/null; then
+      pass "README canonical invocation parses for $name"
+    else
+      fail "README canonical invocation parses for $name"
     fi
   done
+  mapfile -t readme_download_lines < <(grep -F -- 'curl -fsSLo ' "$ROOT/README.md" 2>/dev/null || true)
+  assert_eq "README has exactly 14 standalone download invocations" "14" "${#readme_download_lines[@]}"
+  checkout_heading='Version-pinned verified checkout:'
+  checkout_clone='git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git &&'
+  expected_checkout_block=$'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git &&\ncd ONEScripts &&\nsha256sum -c --strict SHA256SUMS &&\n./onescript doctor'
+  checkout_heading_count="$(grep -Fxc -- "$checkout_heading" "$ROOT/README.md" 2>/dev/null || true)"
+  mapfile -t checkout_clone_lines < <(grep -F -- 'git clone' "$ROOT/README.md" 2>/dev/null || true)
+  actual_checkout_block="$(
+    awk -v heading="$checkout_heading" '
+      $0 == heading { state = 1; next }
+      state == 1 && $0 == "" { state = 2; next }
+      state == 2 && $0 == "```bash" { state = 3; next }
+      state == 3 && $0 == "```" { exit }
+      state == 3 { print; next }
+      state > 0 { exit }
+    ' "$ROOT/README.md"
+  )"
+  assert_eq "README has exactly one verified-checkout heading" "1" "$checkout_heading_count"
+  assert_eq "README has exactly one clone command" "1" "${#checkout_clone_lines[@]}"
+  assert_eq "README clone command is the fail-closed pinned v2.1.0 form" "$checkout_clone" "${checkout_clone_lines[0]:-missing}"
+  assert_eq "README verified-checkout fence is the exact canonical block" "$expected_checkout_block" "$actual_checkout_block"
+
+  checkout_probe="$TMP/checkout-probe"
+  checkout_marker="$checkout_probe/doctor-ran"
+  checkout_doctor_template="$checkout_probe/onescript"
+  mkdir -p "$checkout_probe/bin" "$checkout_probe/ONEScripts"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    "[[ \"\${CHECKOUT_GIT_FAIL:-0}\" == 1 ]] && exit 31" \
+    'mkdir -p ONEScripts' \
+    "cp \"\$CHECKOUT_DOCTOR_TEMPLATE\" ONEScripts/onescript" \
+    'chmod 700 ONEScripts/onescript' >"$checkout_probe/bin/git"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    "[[ \"\${CHECKOUT_SHA_FAIL:-0}\" == 1 ]] && exit 32" \
+    'exit 0' >"$checkout_probe/bin/sha256sum"
+  printf '%s\n' '#!/usr/bin/env bash' "printf 'doctor-ran\\n' >\"\$CHECKOUT_MARKER\"" >"$checkout_doctor_template"
+  cp "$checkout_doctor_template" "$checkout_probe/ONEScripts/onescript"
+  chmod 700 "$checkout_probe/bin/git" "$checkout_probe/bin/sha256sum" "$checkout_doctor_template" "$checkout_probe/ONEScripts/onescript"
+  if (cd "$checkout_probe" && CHECKOUT_GIT_FAIL=1 CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1; then
+    fail "README verified checkout stops after clone failure"
+  elif [[ ! -e "$checkout_marker" ]]; then
+    pass "README verified checkout stops after clone failure"
+  else
+    fail "README verified checkout stops after clone failure"
+  fi
+  rm -rf "$checkout_probe/ONEScripts" "$checkout_marker"
+  if (cd "$checkout_probe" && CHECKOUT_SHA_FAIL=1 CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1; then
+    fail "README verified checkout stops after checksum failure"
+  elif [[ ! -e "$checkout_marker" ]]; then
+    pass "README verified checkout stops after checksum failure"
+  else
+    fail "README verified checkout stops after checksum failure"
+  fi
+  rm -rf "$checkout_probe/ONEScripts" "$checkout_marker"
+  if (cd "$checkout_probe" && CHECKOUT_MARKER="$checkout_marker" CHECKOUT_DOCTOR_TEMPLATE="$checkout_doctor_template" PATH="$checkout_probe/bin:$PATH" bash -c "$actual_checkout_block") >/dev/null 2>&1 \
+    && [[ -f "$checkout_marker" ]]; then
+    pass "README verified checkout reaches doctor after successful verification"
+  else
+    fail "README verified checkout reaches doctor after successful verification"
+  fi
+  release_hold_hits="$(grep -nE 'release candidate|not part of the existing|only when that release is approved|until the v2[.]1[.]0 tag' "$ROOT/README.md" 2>/dev/null || true)"
+  assert_eq "README removes v2.1.0 candidate and release-hold language" "" "$release_hold_hits"
 else
   fail "README exists"
 fi
