@@ -235,6 +235,26 @@ assert_contains "update posture reports reboot marker" "$update_output" 'reboot_
 assert_contains "update posture reports warning state" "$update_output" 'status=warning'
 assert_not_contains "update posture omits package names" "$update_output" 'openssl'
 
+cat >"$TMP/update bin/apt-get-deferred" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == '-s upgrade' ]] || exit 2
+printf '%s\n' \
+  'The following packages have been kept back:' \
+  '  linux-generic openssl' \
+  '0 upgraded, 0 newly installed, 0 to remove and 2 not upgraded.'
+EOF
+chmod 700 "$TMP/update bin/apt-get-deferred"
+if deferred_update_output="$(APT_GET_BIN="$TMP/update bin/apt-get-deferred" REBOOT_REQUIRED_FILE="$TMP/no-reboot" "$ROOT/scripts/update-posture.sh" 2>&1)"; then
+  deferred_update_status=0
+else
+  deferred_update_status=$?
+fi
+assert_eq "update posture collects deferred APT updates" "0" "$deferred_update_status"
+assert_contains "update posture counts deferred APT updates in total" "$deferred_update_output" 'updates_total=2'
+assert_contains "update posture reports deferred APT count" "$deferred_update_output" 'updates_deferred=2'
+assert_contains "update posture warns for deferred APT updates" "$deferred_update_output" 'status=warning'
+assert_not_contains "update posture omits deferred APT package names" "$deferred_update_output" 'linux-generic'
+
 cat >"$TMP/update bin/dnf" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
