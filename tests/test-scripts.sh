@@ -480,17 +480,24 @@ if [[ -f "$ROOT/README.md" ]]; then
       fail "README canonical invocation parses for $name"
     fi
   done
-  checkout_block_count="$(
-    awk '
-      $0 == "git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git" { state = 1; next }
-      state == 1 && $0 == "cd ONEScripts" { state = 2; next }
-      state == 2 && $0 == "sha256sum -c --strict SHA256SUMS" { state = 3; next }
-      state == 3 && $0 == "./onescript doctor" { count++; state = 0; next }
-      { state = 0 }
-      END { print count + 0 }
+  checkout_heading='Version-pinned verified checkout:'
+  checkout_clone='git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git'
+  expected_checkout_block=$'git clone --depth 1 --branch v2.1.0 https://github.com/RomeoRaven/ONEScripts.git\ncd ONEScripts\nsha256sum -c --strict SHA256SUMS\n./onescript doctor'
+  checkout_heading_count="$(grep -Fxc -- "$checkout_heading" "$ROOT/README.md" 2>/dev/null || true)"
+  checkout_clone_count="$(grep -Fxc -- "$checkout_clone" "$ROOT/README.md" 2>/dev/null || true)"
+  actual_checkout_block="$(
+    awk -v heading="$checkout_heading" '
+      $0 == heading { state = 1; next }
+      state == 1 && $0 == "" { state = 2; next }
+      state == 2 && $0 == "```bash" { state = 3; next }
+      state == 3 && $0 == "```" { exit }
+      state == 3 { print; next }
+      state > 0 { exit }
     ' "$ROOT/README.md"
   )"
-  assert_eq "README has exactly one contiguous verified v2.1.0 checkout block" "1" "$checkout_block_count"
+  assert_eq "README has exactly one verified-checkout heading" "1" "$checkout_heading_count"
+  assert_eq "README has exactly one pinned v2.1.0 clone command" "1" "$checkout_clone_count"
+  assert_eq "README verified-checkout fence is the exact canonical block" "$expected_checkout_block" "$actual_checkout_block"
   release_hold_hits="$(grep -nE 'release candidate|not part of the existing|only when that release is approved|until the v2[.]1[.]0 tag' "$ROOT/README.md" 2>/dev/null || true)"
   assert_eq "README removes v2.1.0 candidate and release-hold language" "" "$release_hold_hits"
 else
