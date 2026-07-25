@@ -446,6 +446,7 @@ for checksummed in onescript catalog.tsv "${SCRIPTS[@]}"; do
 done
 
 if [[ -f "$ROOT/README.md" ]]; then
+  mapfile -t readme_lines <"$ROOT/README.md"
   for relative in "${SCRIPTS[@]}"; do
     name="${relative##*/}"
     if grep -Fq "$name" "$ROOT/README.md"; then
@@ -468,11 +469,24 @@ if [[ -f "$ROOT/README.md" ]]; then
       *) invocation_args='' ;;
     esac
     expected_invocation="(tmp_dir=\"\$(mktemp -d)\" && chmod 700 \"\$tmp_dir\" && trap 'rm -rf \"\$tmp_dir\"' EXIT && curl -fsSLo \"\$tmp_dir/$name\" '$expected_url' && printf '%s  %s\\n' '$checksum' \"\$tmp_dir/$name\" | sha256sum -c - && chmod 700 \"\$tmp_dir/$name\" && \"\$tmp_dir/$name\"$invocation_args)"
-    mapfile -t invocation_lines < <(grep -F -- "$expected_url" "$ROOT/README.md" 2>/dev/null || true)
-    if ((${#invocation_lines[@]} == 1)) && [[ "${invocation_lines[0]}" == "$expected_invocation" ]]; then
-      pass "README has exactly one canonical invocation for $name"
+    invocation_indexes=()
+    for readme_index in "${!readme_lines[@]}"; do
+      if [[ "${readme_lines[$readme_index]}" == *"$expected_url"* ]]; then
+        invocation_indexes+=("$readme_index")
+      fi
+    done
+    if ((${#invocation_indexes[@]} == 1)); then
+      invocation_index="${invocation_indexes[0]}"
     else
-      fail "README has exactly one canonical invocation for $name"
+      invocation_index=-1
+    fi
+    if ((invocation_index > 0 && invocation_index + 1 < ${#readme_lines[@]})) \
+      && [[ "${readme_lines[$invocation_index]}" == "$expected_invocation" ]] \
+      && [[ "${readme_lines[$((invocation_index - 1))]}" == '```bash' ]] \
+      && [[ "${readme_lines[$((invocation_index + 1))]}" == '```' ]]; then
+      pass "README has exactly one single-line canonical fence for $name"
+    else
+      fail "README has exactly one single-line canonical fence for $name"
     fi
     if bash -n -c "$expected_invocation" 2>/dev/null; then
       pass "README canonical invocation parses for $name"
